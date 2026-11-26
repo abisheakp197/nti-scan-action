@@ -12,7 +12,12 @@ It performs static analysis: it looks for agent code that crosses a trust bounda
 
 It does not certify anything. `compliance-level` is an **estimate** from source patterns, not an audit, and not a statement that your system is safe at runtime. The scanner cannot see your deployed configuration, your key custody, or your actual traffic.
 
-One deliberate design rule: **a high-severity finding can never produce a green badge.** A repository with a clean-looking score and a tainted `exec()` path renders orange or red, because a green badge on a dangerous codebase is worse than no badge at all. For the same reason the badge drops the compliance profile while a high or critical finding is open, and reports the score alone.
+If no agent framework is detected, the score would be meaningless — a docs-only repository scores a perfect 100 simply because there is nothing to assess. In that case the action reports `n/a`, sets `assessed: false`, and emits no score badge. Set `allow-unassessed: true` only if the repository contains agent code written without a recognised framework.
+
+Two more deliberate rules:
+
+- **A high-severity finding can never produce a green badge.** A repository with a clean-looking score and a tainted `exec()` path renders orange or red, because a green badge on a dangerous codebase is worse than no badge at all. For the same reason the badge drops the compliance profile while a high or critical finding is open, and reports the score alone.
+- **A score is only shown when there was something to score.** No detected agent framework means no badge, not a perfect one.
 
 ## Add it in 30 seconds
 
@@ -66,6 +71,7 @@ To have the action write the badge into `README.md` for you, opt in to `mode: co
 | `nti-scanner-version` | `0.2.2` | Pinned scanner version. Set to an empty string to track the latest release (not recommended in CI). |
 | `min-score` | `0` | Fail the job when the score is below this value. `0` disables the gate. |
 | `fail-on-severity` | `none` | Fail when any finding is at or above `info`, `low`, `medium`, `high` or `critical`. |
+| `allow-unassessed` | `false` | Emit a score badge even when no agent framework is detected. Leave `false` so repositories with nothing to assess show `n/a`. |
 | `fail-on-vulnerability` | `false` | Deprecated alias for `min-score: 80`. Prefer `min-score`. |
 
 ## Outputs
@@ -74,7 +80,9 @@ To have the action write the badge into `README.md` for you, opt in to `mode: co
 | :--- | :--- |
 | `score` | NTI-1 score, 0–100. |
 | `compliance-level` | Estimated profile: `L0`, `L1`, `L1+` or `L2`. An estimate, not a certification. |
-| `claimable` | `true` when no high or critical finding is open. When `false`, the badge omits the profile, because a profile should not be claimed next to an open trust-boundary finding. |
+| `claimable` | `true` when the score may be claimed: an agent framework was detected and no high or critical finding is open. |
+| `assessed` | `true` when an agent framework was detected, i.e. when there was anything to assess. |
+| `frameworks` | Comma-separated agent frameworks detected in the repository. |
 | `worst-severity` | Highest severity across findings and compliance gaps. |
 | `badge-color` | Severity-gated shields.io colour. |
 | `badge-markdown` | Ready-to-paste score badge. |

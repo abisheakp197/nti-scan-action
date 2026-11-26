@@ -38,6 +38,13 @@ inputs:
     description: 'Fail when any finding is at or above this severity: info, low, medium, high, critical, or none.'
     required: false
     default: 'none'
+  allow-unassessed:
+    description: >-
+      Emit a score badge even when no agent framework is detected. Leave false
+      so that repositories with nothing to assess show `n/a` instead of a
+      perfect score.
+    required: false
+    default: 'false'
 
 outputs:
   score:
@@ -47,8 +54,14 @@ outputs:
     description: 'Estimated NTI-1 profile: L0, L1, L1+ or L2. An estimate, not a certification.'
     value: ${{ steps.scan.outputs.compliance-level }}
   claimable:
-    description: 'True when no high or critical finding is open, i.e. when a compliance profile may be claimed.'
+    description: 'True when the score may be claimed: an agent framework was detected and no high or critical finding is open.'
     value: ${{ steps.scan.outputs.claimable }}
+  assessed:
+    description: 'True when an agent framework was detected, i.e. when there was anything to assess at all.'
+    value: ${{ steps.scan.outputs.assessed }}
+  frameworks:
+    description: 'Comma-separated agent frameworks detected in the repository.'
+    value: ${{ steps.scan.outputs.frameworks }}
   worst-severity:
     description: 'Highest severity across findings and compliance gaps.'
     value: ${{ steps.scan.outputs.worst-severity }}
@@ -86,5 +99,6 @@ runs:
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
         INPUT_FAIL_ON_VULNERABILITY: ${{ inputs.fail-on-vulnerability }}
         INPUT_FAIL_ON_SEVERITY: ${{ inputs.fail-on-severity }}
+        INPUT_ALLOW_UNASSESSED: ${{ inputs.allow-unassessed }}
         INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
       run: python "${{ github.action_path }}/src/main.py"

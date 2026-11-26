@@ -64,6 +64,19 @@ class TestBadge(unittest.TestCase):
         self.assertIn("NTI--1-94%2F100-orange", md)
         self.assertNotIn("L2", md)
 
+    def test_na_badge_for_unassessed_repo(self):
+        md = nti.generate_na_badge_markdown()
+        self.assertIn("NTI--1-n%2Fa-lightgrey", md)
+        self.assertNotIn("/100", md)
+
+    def test_frameworks_detected(self):
+        self.assertEqual(nti.frameworks_detected({"frameworks": []}), [])
+        self.assertEqual(nti.frameworks_detected({}), [])
+        self.assertEqual(
+            nti.frameworks_detected({"frameworks": ["langchain", "openai"]}),
+            ["langchain", "openai"],
+        )
+
     def test_status_badge_needs_repo(self):
         self.assertEqual(nti.status_badge_markdown(""), "")
         md = nti.status_badge_markdown("o/r")
@@ -240,10 +253,41 @@ class TestMainEndToEnd(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(outputs["score"], str(int(outputs["score"])))
-        self.assertIn(outputs["compliance-level"], ("L0", "L1", "L1+", "L2"))
-        self.assertIn("badge-markdown", outputs)
+        self.assertIn(outputs["compliance-level"], ("n/a", "L0", "L1", "L1+", "L2"))
+        self.assertIn(outputs["badge-markdown"], outputs["badge-markdown"])
         self.assertEqual(len(outputs["report-sha256"]), 64)
         self.assertIn("## NTI-1 scan", summary)
+
+    def test_unassessed_repo_emits_no_score_badge(self):
+        proc, outputs, _ = self.run_main(
+            {
+                "INPUT_MODE": "report",
+                "INPUT_PATH": os.path.join(REPO_ROOT, "tests"),
+                "INPUT_NTI_SCANNER_VERSION": "",
+            }
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["assessed"], "false")
+        self.assertEqual(outputs["compliance-level"], "n/a")
+        self.assertIn("n%2Fa", outputs["badge-markdown"])
+
+    def test_assessed_agent_repo_reports_a_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "agent.py"), "w", encoding="utf-8") as f:
+                f.write(VULNERABLE_AGENT)
+            proc, outputs, _ = self.run_main(
+                {
+                    "INPUT_MODE": "report",
+                    "INPUT_PATH": tmp,
+                    "INPUT_NTI_SCANNER_VERSION": "",
+                }
+            )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(outputs["assessed"], "true")
+        self.assertIn("langchain", outputs["frameworks"])
+        self.assertNotIn("n%2Fa", outputs["badge-markdown"])
+        self.assertIn(outputs["worst-severity"], ("high", "critical"))
+        self.assertEqual(outputs["claimable"], "false")
 
     def test_min_score_gate_fails(self):
         proc, _, _ = self.run_main(

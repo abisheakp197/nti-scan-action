@@ -101,6 +101,7 @@ def run_scanner(path=".", scanner_version=DEFAULT_SCANNER_VERSION):
                 report.setdefault("findings", [])
                 report.setdefault("pillar_scores", {})
                 report.setdefault("compliance_gaps", [])
+                report.setdefault("frameworks", [])
                 report["nti1_score"] = int(report.get("nti1_score", 0) or 0)
                 report["error"] = None
                 return report
@@ -169,6 +170,20 @@ def generate_badge_markdown(score, level=None, color=None):
     color = color or badge_color(score)
     message = f"{level}%20{score}%2F100" if level else f"{score}%2F100"
     return f"[![NTI-1](https://img.shields.io/badge/NTI--1-{message}-{color})]({SPEC_URL})"
+
+
+def generate_na_badge_markdown():
+    """Badge for a repository where no agent framework was detected.
+
+    A repository with nothing to assess must not advertise a score: a perfect
+    score on a docs-only repo is a false signal.
+    """
+    return f"[![NTI-1](https://img.shields.io/badge/NTI--1-n%2Fa-lightgrey)]({SPEC_URL})"
+
+
+def frameworks_detected(report):
+    frameworks = report.get("frameworks") or []
+    return [str(f) for f in frameworks]
 
 
 def workflow_file_from_env(default="nti-scan.yml"):
@@ -315,14 +330,18 @@ def should_commit(mode, event_name):
     return mode == "commit" and event_name == "push"
 
 
-def render_summary(report, level, color, badge, status_badge, severity, claimable=True):
+def render_summary(
+    report, level, color, badge, status_badge, severity, claimable=True, assessed=True
+):
     score = report.get("nti1_score", 0)
     pillars = report.get("pillar_scores") or {}
-    profile = (
-        f"**Estimated profile:** {level}"
-        if claimable
-        else f"**Profile:** not claimable — an open {severity}-severity finding caps it"
-    )
+    frameworks = frameworks_detected(report)
+    if not assessed:
+        profile = "**Profile:** not assessed — no agent framework detected"
+    elif claimable:
+        profile = f"**Estimated profile:** {level}"
+    else:
+        profile = f"**Profile:** not claimable — an open {severity}-severity finding caps it"
     pillar_rows = (
         "\n".join(f"| {name} | {pillars.get(name, 0)} |" for name in LEVEL_PILLARS)
         or "| _none_ | 0 |"
@@ -342,6 +361,8 @@ def render_summary(report, level, color, badge, status_badge, severity, claimabl
         "",
         f"**Score:** {score}/100 · {profile} · "
         f"**Worst severity:** {severity} · **Badge colour:** `{color}`",
+        "",
+        f"**Agent frameworks detected:** {', '.join(frameworks) if frameworks else '_none_'}",
         "",
         badge,
         "",
@@ -387,10 +408,25 @@ def main():
     score = report["nti1_score"]
     severity = worst_severity(report)
     pillars = report.get("pillar_scores") or {}
-    level = estimate_level(pillars)
-    claimable = severity not in ("high", "critical")
-    color = badge_color(score, severity)
-    badge = generate_badge_markdown(score, level if claimable else None, color)
+    frameworks = frameworks_detected(report)
+    allow_unassessed = truthy(env_input("allow-unassessed", "false"))
+    assessed = bool(frameworks) or allow_unassessed
+    if assessed:
+        level = estimate_level(pillars)
+        claimable = severity not in ("high", "critical")
+        color = badge_color(score, severity)
+        badge = generate_badge_markdown(score, level if claimable else None, color)
+    else:
+        level = "n/a"
+        claimable = False
+        color = "lightgrey"
+        badge = generate_na_badge_markdown()
+        print(
+            "Notice: no agent framework detected, so the NTI-1 score is not "
+            "meaningful for this repository and no score badge is emitted. "
+            "Set allow-unassessed: true if this repo contains agent code "
+            "written without a recognised framework."
+        )
     status_badge = status_badge_markdown(repo)
 
     with tempfile.NamedTemporaryFile(
@@ -409,6 +445,8 @@ def main():
     set_output("score", score)
     set_output("compliance-level", level)
     set_output("claimable", "true" if claimable else "false")
+    set_output("assessed", "true" if assessed else "false")
+    set_output("frameworks", ",".join(frameworks))
     set_output("worst-severity", severity)
     set_output("badge-color", color)
     set_output("badge-markdown", badge)
@@ -417,7 +455,9 @@ def main():
     set_output("report-sha256", digest)
 
     write_step_summary(
-        render_summary(report, level, color, badge, status_badge, severity, claimable)
+        render_summary(
+            report, level, color, badge, status_badge, severity, claimable, assessed
+        )
     )
 
     if should_commit(mode, event_name):
