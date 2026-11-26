@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: abisheakp197/nti-scan-action@main
+      - uses: abisheakp197/nti-scan-action@v1
 ```
 
 That is the whole install. The score, the estimated profile and any findings appear in the job summary, and in the `score`, `compliance-level` and `worst-severity` outputs.
@@ -93,7 +93,7 @@ To have the action write the badge into `README.md` for you, opt in to `mode: co
 ## Gate a pull request
 
 ```yaml
-      - uses: abisheakp197/nti-scan-action@main
+      - uses: abisheakp197/nti-scan-action@v1
         with:
           min-score: '80'
           fail-on-severity: 'high'
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: abisheakp197/nti-scan-action@main
+      - uses: abisheakp197/nti-scan-action@v1
         with:
           mode: commit
           github-token: ${{ secrets.GITHUB_TOKEN }}
