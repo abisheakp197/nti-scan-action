@@ -7,17 +7,45 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  test:
+  unit-tests:
+    name: Unit tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Run Self Test
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check pytest nti-scanner==0.2.2
+
+      - name: Run unit tests
+        run: python -m pytest tests -q
+
+  self-scan:
+    name: Self scan (read-only)
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run NTI scan against this repository
+        id: nti
         uses: ./
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          fail-on-vulnerability: 'false'
+          mode: report
+          min-score: '0'
+
+      - name: Report result
+        run: |
+          echo "Score: ${{ steps.nti.outputs.score }}"
+          echo "Profile (estimated): ${{ steps.nti.outputs.compliance-level }}"
+          echo "Worst severity: ${{ steps.nti.outputs.worst-severity }}"
+          echo "Report SHA-256: ${{ steps.nti.outputs.report-sha256 }}"
